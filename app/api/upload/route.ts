@@ -111,11 +111,17 @@ export async function POST(request: Request) {
   if (processingErr) return NextResponse.json({ detail: 'Could not start document processing.' }, { status: 500 });
 
   try {
+    const extractionStartedAt = Date.now();
+    console.info(`[upload] Extracting text from "${doc.filename}" (${extension})`);
     const pages = await extractTextFromSource(buffer, extension);
+    console.info(`[upload] Text extraction completed for "${doc.filename}" in ${Date.now() - extractionStartedAt}ms`);
     const chunks = chunkPages(pages);
     if (!chunks.length) throw new Error(`Could not extract enough text from this ${extension.slice(1).toUpperCase()} file to index it.`);
 
+    const embeddingStartedAt = Date.now();
+    console.info(`[upload] Embedding ${chunks.length} chunks for "${doc.filename}"`);
     const vectors = await embedTexts(chunks.map((chunk) => chunk.text));
+    console.info(`[upload] Embeddings completed for "${doc.filename}" in ${Date.now() - embeddingStartedAt}ms`);
     const rows = chunks.map((chunk, index) => ({
       document_id: doc.id,
       subject_id: doc.subject_id,

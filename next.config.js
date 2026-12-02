@@ -21,6 +21,15 @@ const csp = [
 ].join('; ');
 
 const nextConfig = {
+  // Tesseract resolves its WASM core files dynamically at runtime. Next's
+  // output-file tracer cannot infer those paths from the worker thread, so
+  // include the runtime assets in the upload function bundle explicitly.
+  outputFileTracingIncludes: {
+    '/api/upload': [
+      './node_modules/tesseract.js/src/worker-script/node/**/*',
+      './node_modules/tesseract.js-core/**/*',
+    ],
+  },
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },
     // onnxruntime-node (used by @xenova/transformers for local embeddings) is
