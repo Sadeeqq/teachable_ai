@@ -21,17 +21,22 @@ const csp = [
 ].join('; ');
 
 const nextConfig = {
-  // Tesseract resolves its WASM core files dynamically at runtime. Next's
-  // output-file tracer cannot infer those paths from the worker thread, so
-  // include the runtime assets in the upload function bundle explicitly.
-  outputFileTracingIncludes: {
-    '/api/upload': [
-      './node_modules/tesseract.js/src/worker-script/node/**/*',
-      './node_modules/tesseract.js-core/**/*',
-    ],
-  },
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },
+    // Tesseract resolves its WASM core files dynamically in a worker thread.
+    // Next 14 requires tracing overrides under `experimental`; putting this
+    // at the config root silently leaves the WASM files out of the Vercel
+    // function bundle.
+    outputFileTracingIncludes: {
+      '/api/upload': [
+        './node_modules/tesseract.js/src/worker-script/node/**/*',
+        // Include the root-level WASM binaries explicitly; the generated
+        // Emscripten loader resolves these beside its JS core module.
+        './node_modules/tesseract.js-core/*.wasm',
+        './node_modules/tesseract.js-core/*.wasm.js',
+        './node_modules/tesseract.js-core/**/*',
+      ],
+    },
     // onnxruntime-node (used by @xenova/transformers for local embeddings) is
     // a native binary package — webpack must NOT try to bundle it, or it
     // breaks with MODULE_NOT_FOUND at runtime. This tells Next.js to load it
