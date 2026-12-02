@@ -131,7 +131,9 @@ export async function POST(request: Request) {
     const seen = new Set<string>();
     const citationRows: any[] = [];
     for (const c of chunks) {
-      const key = `doc-${c.documentId}-${c.page}-${c.section ?? ''}`;
+      // Chat citations identify document pages, so multiple retrieved chunks
+      // from the same page should create just one citation row.
+      const key = `doc-${c.documentId}-${c.page ?? 'no-page'}`;
       if (seen.has(key)) continue;
       seen.add(key);
       citationRows.push({ message_id: savedMsg!.id, kind: 'document', document_id: c.documentId, filename: c.filename, page: c.page, section: c.section });
@@ -164,7 +166,7 @@ export async function POST(request: Request) {
       answer,
       created_at: savedMsg.created_at,
       progress_warning: progressWarning,
-      sources: citationRows.map((c) => ({ kind: c.kind, filename: c.filename, page: c.page, section: c.section, title: c.title, url: c.url, channel: c.channel, timestamp_s: c.timestamp_s })),
+      sources: citationRows.map((c) => ({ kind: c.kind, document_id: c.document_id, filename: c.filename, page: c.page, section: c.section, title: c.title, url: c.url, channel: c.channel, timestamp_s: c.timestamp_s })),
     });
   } catch (err: any) {
     if (err instanceof RateLimitUnavailableError) {

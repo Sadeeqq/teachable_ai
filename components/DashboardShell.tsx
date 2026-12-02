@@ -11,7 +11,7 @@ import ProgressPanel from './ProgressPanel';
 import SubjectSettingsPanel from './SubjectSettingsPanel';
 import SanitizedMarkdown from './SanitizedMarkdown';
 import DocumentManagerModal, { type ManagedDocument } from './DocumentManagerModal';
-import { formatDocumentCitation } from '@/lib/rag/citations';
+import { formatGroupedDocumentCitation, groupDocumentCitations } from '@/lib/rag/citations';
 import { formatTimestamp } from '@/lib/format-timestamp';
 
 type Mode = 'tutor' | 'summary' | 'flashcards' | 'practice' | 'quiz' | 'exam';
@@ -27,7 +27,7 @@ const MODES: { id: Mode; label: string }[] = [
 interface Subject { id: string; name: string; knowledge_mode?: string | null; documents?: ManagedDocument[]; chats?: Chat[]; }
 interface Chat { id: string; title: string; mode: Mode; subject_id: string; }
 interface Message { id?: string; role: 'user' | 'assistant'; content: string; created_at?: string; sources?: SourceRef[]; }
-interface SourceRef { kind?: 'document' | 'web' | 'youtube'; filename?: string; page?: number | null; section?: string | null; title?: string; url?: string; channel?: string; timestamp_s?: number | null; }
+interface SourceRef { kind?: 'document' | 'web' | 'youtube'; document_id?: string | null; filename?: string; page?: number | null; section?: string | null; title?: string; url?: string; channel?: string; timestamp_s?: number | null; }
 
 export default function DashboardShell({
   user, initialSubjects,
@@ -441,7 +441,7 @@ export default function DashboardShell({
                         : m.content}
                       {!!m.sources?.length && (
                         <div className="flex flex-wrap gap-1.5 mt-3">
-                          {m.sources.map((s, j) => {
+                          {m.sources.filter((s) => s.kind === 'web' || s.kind === 'youtube').map((s, j) => {
                             if (s.kind === 'web') {
                               return (
                                 <a key={j} href={s.url} target="_blank" rel="noopener noreferrer" className="source-card" style={{ textDecoration: 'none' }}>
@@ -459,13 +459,13 @@ export default function DashboardShell({
                                 </a>
                               );
                             }
-                            return (
-                              <div key={j} className="source-card">
-                                <i className="fa-solid fa-file-pdf mr-1" style={{ color: 'var(--error-text)' }} />
-                                {formatDocumentCitation(s)}
-                              </div>
-                            );
                           })}
+                          {groupDocumentCitations(m.sources.filter((s) => s.kind === 'document' || !s.kind)).map((source) => (
+                            <div key={source.document_id ?? source.filename} className="source-card">
+                              <i className="fa-solid fa-file-pdf mr-1" style={{ color: 'var(--error-text)' }} />
+                              {formatGroupedDocumentCitation(source)}
+                            </div>
+                          ))}
                         </div>
                       )}
                       {m.created_at && (
