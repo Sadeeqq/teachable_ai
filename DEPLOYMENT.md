@@ -36,8 +36,9 @@ This workspace does not currently contain a usable Git repository (`.git` is emp
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key |
    | `NEXT_PUBLIC_SITE_URL` | Production site's full HTTPS origin, e.g. `https://your-domain.com` |
    | `GROQ_API_KEY` | Server-side Groq API key |
-   | `GEMINI_API_KEY` | Optional Gemini fallback key from [Google AI Studio](https://aistudio.google.com/app/apikey); leave unset if unused |
+   | `GEMINI_API_KEY` | Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey); required for web search and used as an optional generation fallback |
    | `GEMINI_FALLBACK_MODEL` | Optional; defaults to `gemini-3.8-flash` |
+   | `GEMINI_SEARCH_MODEL` | Optional; defaults to `gemini-3.8-flash`; used with Gemini Google Search grounding |
 
 5. Deploy. Vercel will deploy future pushes to the production branch and create preview deployments for other branches/PRs.
 6. Add the custom domain in Vercel, then update `NEXT_PUBLIC_SITE_URL` to that domain, ensure the Supabase redirect URLs include it, and redeploy.

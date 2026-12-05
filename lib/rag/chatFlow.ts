@@ -15,7 +15,7 @@ import {
   type KnowledgeMode,
 } from './chat';
 import type { RetrievedChunk } from './retrieve';
-import { groqExternalSearch, type WebResult, type YoutubeResult } from './external';
+import { geminiExternalSearch, type WebResult, type YoutubeResult } from './external';
 import { tryConsumeLimit } from './rateLimit';
 
 export interface ChatCitation {
@@ -40,8 +40,9 @@ async function searchExternalSources(
   if (!allowed) return { allowed: false, failed: false, sources: { web: [], youtube: [] } };
 
   try {
-    return { allowed: true, failed: false, sources: await groqExternalSearch(question, 6) };
-  } catch {
+    return { allowed: true, failed: false, sources: await geminiExternalSearch(question, 6) };
+  } catch (error) {
+    console.error('[web-search] Gemini Google Search grounding failed:', error);
     return { allowed: true, failed: true, sources: { web: [], youtube: [] } };
   }
 }
