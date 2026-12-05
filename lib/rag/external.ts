@@ -63,7 +63,17 @@ export async function groqExternalSearch(
       // the standard chat-completions type — cast since the SDK's base
       // types don't model them.
       const msg = completion.choices[0]?.message as any;
-      const results = msg?.executed_tools?.[0]?.search_results?.results ?? [];
+      const executedTools = msg?.executed_tools;
+      if (!Array.isArray(executedTools)) {
+        throw new Error('Groq did not return web-search execution details');
+      }
+      const searchTools = executedTools.filter((tool: any) =>
+        tool?.search_results && Array.isArray(tool.search_results.results),
+      );
+      if (!searchTools.length) {
+        throw new Error('Groq did not return a readable web-search result list');
+      }
+      const results = searchTools.flatMap((tool: any) => tool.search_results.results);
       if (!results.length) return { web: [], youtube: [] };
 
       const web: WebResult[] = [];

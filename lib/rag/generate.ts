@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// generate.ts — structured content generation for Flashcards / Quiz / Exam.
+// generate.ts — structured content generation for Flashcards and Quiz.
 // Unlike the conversational Tutor engine (chat.ts), these produce real
 // structured data (question objects, correct answers) so the UI can render
 // an actual interactive assessment and grade it — not just markdown text.
@@ -131,7 +131,7 @@ export async function generateFlashcards(
   return cards.map((c, i) => ({ ...c, id: `card_${i}` }));
 }
 
-// ── Quiz / Exam questions ────────────────────────────────────────────────
+// ── Quiz questions ──────────────────────────────────────────────────────
 export interface AssessmentQuestion {
   id: string;
   type: 'multiple_choice' | 'short_answer';
@@ -145,24 +145,23 @@ export interface AssessmentQuestion {
 
 async function generateAssessmentRaw(
   subjectName: string,
-  mode: 'quiz' | 'exam',
   chunks: RetrievedChunk[],
   questionCount: number,
   avoidPrompts: string[],
 ): Promise<AssessmentQuestion[]> {
   const avoidBlock = avoidPrompts.length
-    ? `\n\nDo NOT repeat or closely rephrase any of these already-used questions (they may be from a previous quiz OR exam on this same subject — avoid both):\n${avoidPrompts.map((p) => `- ${p}`).join('\n')}`
+    ? `\n\nDo NOT repeat or closely rephrase any of these already-used quiz questions:\n${avoidPrompts.map((p) => `- ${p}`).join('\n')}`
     : '';
 
-  const system = `You write a ${mode} for a student studying "${subjectName}", strictly from the provided context — never invent facts not in it.
+  const system = `You write a quiz for a student studying "${subjectName}", strictly from the provided context — never invent facts not in it.
 Respond with ONLY a JSON object of the exact shape:
 {"questions": [{"type": "multiple_choice", "prompt": "...", "options": ["A","B","C","D"], "correct_answer": "the exact text of the correct option", "explanation": "why, citing the context", "topic": "short topic label", "source_index": 1}]}
 Mix "multiple_choice" (4 options) and a few "short_answer" (omit "options", correct_answer is the expected short answer) questions. Generate exactly ${questionCount} questions spanning DIFFERENT parts of the context. "source_index" is the [Source N] number each question is drawn from. No commentary, no markdown fences.${avoidBlock}`;
 
-  const user = `═══ CONTEXT ═══\n${buildContextBlock(chunks)}\n═══ END CONTEXT ═══\n\nGenerate the ${mode} now.`;
+  const user = `═══ CONTEXT ═══\n${buildContextBlock(chunks)}\n═══ END CONTEXT ═══\n\nGenerate the quiz now.`;
 
   const raw = await callJson(system, user, 0.85);
-  const parsed = parseJson<{ questions: any[] }>(raw, mode);
+  const parsed = parseJson<{ questions: any[] }>(raw, 'quiz');
 
   return (parsed.questions ?? []).map((q, i) => {
     const src = chunks[(q.source_index ?? 1) - 1] ?? chunks[0];
@@ -181,19 +180,18 @@ Mix "multiple_choice" (4 options) and a few "short_answer" (omit "options", corr
 
 export async function generateAssessment(
   subjectName: string,
-  mode: 'quiz' | 'exam',
   chunks: RetrievedChunk[],
   questionCount = 8,
   avoidPrompts: string[] = [],
 ): Promise<AssessmentQuestion[]> {
-  let questions = await generateAssessmentRaw(subjectName, mode, chunks, questionCount, avoidPrompts);
+  let questions = await generateAssessmentRaw(subjectName, chunks, questionCount, avoidPrompts);
   questions = filterOutDuplicates(questions, (q) => q.prompt, avoidPrompts);
 
   if (questions.length < questionCount) {
     const shortfall = questionCount - questions.length;
     const expandedAvoid = [...avoidPrompts, ...questions.map((q) => q.prompt)];
     try {
-      let extra = await generateAssessmentRaw(subjectName, mode, chunks, shortfall, expandedAvoid);
+      let extra = await generateAssessmentRaw(subjectName, chunks, shortfall, expandedAvoid);
       extra = filterOutDuplicates(extra, (q) => q.prompt, expandedAvoid);
       questions = [...questions, ...extra.slice(0, shortfall)];
     } catch { /* keep whatever we already have — fewer fresh questions beats exact repeats */ }

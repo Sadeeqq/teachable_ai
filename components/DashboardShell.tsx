@@ -14,20 +14,24 @@ import DocumentManagerModal, { type ManagedDocument } from './DocumentManagerMod
 import { formatGroupedDocumentCitation, groupDocumentCitations } from '@/lib/rag/citations';
 import { formatTimestamp } from '@/lib/format-timestamp';
 
-type Mode = 'tutor' | 'summary' | 'flashcards' | 'practice' | 'quiz' | 'exam';
+type Mode = 'tutor' | 'summary' | 'flashcards' | 'practice' | 'quiz';
+type ChatMode = Mode | 'exam'; // exam is accepted only for previously saved chats
 const MODES: { id: Mode; label: string }[] = [
   { id: 'tutor', label: 'Tutor' },
   { id: 'summary', label: 'Summary' },
   { id: 'flashcards', label: 'Flashcards' },
   { id: 'practice', label: 'Practice' },
   { id: 'quiz', label: 'Quiz' },
-  { id: 'exam', label: 'Exam' },
 ];
 
 interface Subject { id: string; name: string; created_at?: string; knowledge_mode?: string | null; documents?: ManagedDocument[]; chats?: Chat[]; }
-interface Chat { id: string; title: string; mode: Mode; subject_id: string; created_at?: string; last_active_at?: string | null; }
+interface Chat { id: string; title: string; mode: ChatMode; subject_id: string; created_at?: string; last_active_at?: string | null; }
 interface Message { id?: string; role: 'user' | 'assistant'; content: string; created_at?: string; sources?: SourceRef[]; }
 interface SourceRef { kind?: 'document' | 'web' | 'youtube'; document_id?: string | null; filename?: string; page?: number | null; section?: string | null; title?: string; url?: string; channel?: string; timestamp_s?: number | null; }
+
+function normalizeLegacyChat(chat: Chat): Chat {
+  return chat.mode === 'exam' ? { ...chat, mode: 'quiz' } : chat;
+}
 
 export default function DashboardShell({
   user, initialSubjects,
@@ -131,6 +135,7 @@ export default function DashboardShell({
       setActiveSubject(updated);
       setSubjects((prev) => prev.map((item) => item.id === subj.id ? updated : item));
     }
+    chat = normalizeLegacyChat(chat);
     setActiveChat(chat);
     markChatOpened(chat.id);
     await loadMessages(chat.id);
@@ -146,7 +151,8 @@ export default function DashboardShell({
 
     if (recent) {
       setActiveSubject(recent.subject);
-      setActiveChat(recent.chat);
+      const chat = normalizeLegacyChat(recent.chat);
+      setActiveChat(chat);
       markChatOpened(recent.chat.id);
       void loadMessages(recent.chat.id);
       return;
@@ -160,9 +166,11 @@ export default function DashboardShell({
 
   async function switchMode(mode: Mode) {
     if (!activeSubject) return;
-    const existing = activeSubject.chats?.find((c) => c.mode === mode);
+    const existing = activeSubject.chats?.find((c) => c.mode === mode)
+      ?? (mode === 'quiz' ? activeSubject.chats?.find((c) => c.mode === 'exam') : undefined);
     if (existing) {
-      setActiveChat(existing);
+      const chat = normalizeLegacyChat(existing);
+      setActiveChat(chat);
       markChatOpened(existing.id);
       await loadMessages(existing.id);
       return;
@@ -180,7 +188,7 @@ export default function DashboardShell({
     }
   }
 
-  // Bring a specific quiz/exam question into the Tutor chat for a deeper
+  // Bring a specific quiz question into the Tutor chat for a deeper
   // explanation — switches to (or creates) the Tutor chat and pre-fills the
   // input so the student can review/edit before sending, rather than
   // silently auto-sending on their behalf.
@@ -454,7 +462,7 @@ export default function DashboardShell({
                   <button onClick={() => setProgressOpen(true)} className="header-action-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.7rem] font-bold btn-ghost transition">
                     <i className="fa-solid fa-chart-line text-[0.65rem]" /> Progress
                   </button>
-                  {(!activeChat || ['flashcards', 'quiz', 'exam'].includes(activeChat.mode)) && (
+                  {(!activeChat || ['flashcards', 'quiz'].includes(activeChat.mode)) && (
                     <button onClick={() => setFileManagerOpen(true)} className="header-action-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.7rem] font-bold btn-ghost transition">
                       <i className="fa-solid fa-paperclip text-[0.65rem]" /> Files
                       {!!activeSubject.documents?.length && <span className="opacity-60">({activeSubject.documents.length})</span>}
@@ -465,8 +473,8 @@ export default function DashboardShell({
 
               {activeChat?.mode === 'flashcards' ? (
                 <FlashcardDeck chatId={activeChat.id} subjectId={activeSubject.id} />
-              ) : activeChat?.mode === 'quiz' || activeChat?.mode === 'exam' ? (
-                <AssessmentRunner chatId={activeChat.id} subjectId={activeSubject.id} mode={activeChat.mode} onAskTutor={askTutorAbout} />
+              ) : activeChat?.mode === 'quiz' ? (
+                <AssessmentRunner chatId={activeChat.id} subjectId={activeSubject.id} onAskTutor={askTutorAbout} />
               ) : (
               <>
               <div id="chatMessages" ref={scrollRef} className="custom-scrollbar">

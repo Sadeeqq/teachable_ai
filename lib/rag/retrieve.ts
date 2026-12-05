@@ -16,6 +16,18 @@ export interface RetrievedChunk {
   similarity: number;
 }
 
+/** True for broad requests asking what uploaded course material covers. */
+export function isDocumentOverviewQuestion(question: string): boolean {
+  const text = question.toLowerCase();
+  const mentionsMaterial = /\b(?:material|document|file|notes?|upload(?:ed)?|source|content)\b/.test(text);
+  const asksForOverview = /\b(?:main|overall|central)\s+(?:topic|subject|idea|theme)\b/.test(text)
+    || /\b(?:what|which)\s+(?:is|are)\b.*\b(?:about|cover|discuss|teach|focus(?:es|ed)?)\b/.test(text)
+    || /\b(?:summari[sz]e|overview)\b/.test(text)
+    || /\bwhat(?:'s| is)\s+(?:in|inside)\s+(?:the\s+)?(?:uploaded\s+)?(?:material|document|file|notes?)\b/.test(text);
+
+  return mentionsMaterial && asksForOverview;
+}
+
 export async function searchChunks(
   supabase: SupabaseClient,
   question: string,
@@ -45,7 +57,7 @@ export async function searchChunks(
   }));
 }
 
-// ── Broad sample retrieval (for Summary / Flashcards / Quiz / Exam) ──────
+// ── Broad sample retrieval (for Summary / Flashcards / Quiz) ─────────────
 // These modes generate content FROM the document, not in response to a
 // question ABOUT it — so similarity-matching against the literal request
 // ("i want flashcards") returns nothing useful. Instead, pull chunks spread

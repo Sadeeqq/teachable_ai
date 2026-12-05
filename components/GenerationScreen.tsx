@@ -1,6 +1,6 @@
 'use client';
 
-// Shared "configure, then generate" screen used by Flashcards and Quiz/Exam
+// Shared "configure, then generate" screen used by Flashcards and Quiz
 // before a set/assessment exists yet. Was previously duplicated ~25 lines
 // at a time between FlashcardDeck.tsx and AssessmentRunner.tsx; extracted
 // so a visual tweak only has to be made once, and so Practice mode (likely

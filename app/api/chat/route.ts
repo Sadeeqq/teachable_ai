@@ -6,14 +6,14 @@
 // marker string (NEED_EXTERNAL_MARKER, see chat.ts) rather than a pre-LLM
 // zero-chunks check — that old check wrongly hijacked casual messages like
 // "hi" into the external-search offer flow. Generation modes (Summary/
-// Flashcards/Quiz/Exam) are forced to knowledgeMode='materials_only' at the
+// Flashcards/Quiz) are forced to knowledgeMode='materials_only' at the
 // prompt level regardless of the subject's actual setting, so they never
 // even get instructed to emit the marker.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { searchChunks, broadSample } from '@/lib/rag/retrieve';
+import { searchChunks, broadSample, isDocumentOverviewQuestion } from '@/lib/rag/retrieve';
 import {
   extractPracticeResult,
   type ChatMode, type KnowledgeMode, type ChatTurn,
@@ -24,7 +24,7 @@ import { updateProgress, getWeakTopics } from '@/lib/rag/progress';
 import { apiAuthFailure, getApiUser } from '@/lib/supabase/api-auth';
 
 const CONVERSATIONAL_MODES: ChatMode[] = ['tutor', 'practice'];
-const GENERATION_MODES: ChatMode[] = ['summary', 'flashcards', 'quiz', 'exam'];
+const GENERATION_MODES: ChatMode[] = ['summary', 'flashcards', 'quiz'];
 
 export async function POST(request: Request) {
   const supabase = createClient();
@@ -68,7 +68,8 @@ export async function POST(request: Request) {
   const hasDocs = (readyDocCount ?? 0) > 0;
   const rawKnowledgeMode: KnowledgeMode =
     (subject.knowledge_mode as KnowledgeMode) || (settings?.knowledge_mode as KnowledgeMode) || 'ask_before_external';
-  const mode = (chat.mode as ChatMode) || 'tutor';
+  // Existing exam chats are treated as Quiz after the modes were combined.
+  const mode = (chat.mode === 'exam' ? 'quiz' : chat.mode as ChatMode) || 'tutor';
 
   // Generation modes stay materials-only at the PROMPT level regardless of
   // the subject's real knowledge mode — they shouldn't ever be instructed
@@ -83,15 +84,22 @@ export async function POST(request: Request) {
   }
 
   try {
+    const documentOverview = isDocumentOverviewQuestion(question);
+    // A broad overview question needs representative coverage across the
+    // uploaded material; nearest-neighbour search for its wording can return
+    // only a few incidental chunks and make the tutor wrongly claim it found
+    // nothing. Reuse the bounded sampler already used by generation modes.
     let chunks = hasDocs
-      ? await searchChunks(supabase, question, subject_id, user.id, GENERATION_MODES.includes(mode) ? 10 : 5)
+      ? documentOverview
+        ? await broadSample(supabase, subject_id, user.id, 20)
+        : await searchChunks(supabase, question, subject_id, user.id, GENERATION_MODES.includes(mode) ? 10 : 5)
       : [];
     if (hasDocs && GENERATION_MODES.includes(mode) && chunks.length < 3) {
       chunks = await broadSample(supabase, subject_id, user.id, 20);
     }
 
     // Weak-topic personalization (PRD §7) — only meaningful for the two
-    // conversational modes; Quiz/Exam/Summary/Flashcards don't need it.
+    // conversational modes; Quiz/Summary/Flashcards don't need it.
     const weakTopics = CONVERSATIONAL_MODES.includes(mode)
       ? await getWeakTopics(supabase, user.id, subject_id, 3)
       : [];
@@ -112,7 +120,7 @@ export async function POST(request: Request) {
 
     // ── Practice mode: strip the hidden result marker, update progress ────
     // The student never sees the raw marker — this is what lets a plain
-    // conversation still feed the same student_progress signal Quiz/Exam do.
+    // conversation still feeds the same student_progress signal as Quiz.
     let practiceResult: { topic: string; correct: boolean } | null = null;
     if (mode === 'practice') {
       const extracted = extractPracticeResult(answer);
@@ -153,7 +161,7 @@ export async function POST(request: Request) {
         progressWarning = true;
       }
       // Lightweight session record so practice attempts show up in the
-      // same history the progress dashboard uses for quiz/exam sessions.
+      // same history the progress dashboard uses for quiz sessions.
       await supabase.from('study_sessions').insert({
         chat_id, subject_id, user_id: user.id, mode: 'practice',
         score: practiceResult.correct ? 1 : 0, total: 1,

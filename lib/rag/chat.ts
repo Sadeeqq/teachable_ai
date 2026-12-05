@@ -9,14 +9,14 @@
 // model signals whether the student's last answer was correct and on what
 // topic, which route.ts strips before display and uses to update
 // student_progress — this is what lets a conversational mode still feed
-// the structured progress system the way Quiz/Exam do.
+// the structured progress system used by Quiz.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { chatComplete } from './llm';
-import type { RetrievedChunk } from './retrieve';
+import { isDocumentOverviewQuestion, type RetrievedChunk } from './retrieve';
 import type { WebResult, YoutubeResult } from './external';
 
-export type ChatMode = 'tutor' | 'summary' | 'flashcards' | 'practice' | 'quiz' | 'exam';
+export type ChatMode = 'tutor' | 'summary' | 'flashcards' | 'practice' | 'quiz';
 export type KnowledgeMode = 'materials_only' | 'ask_before_external' | 'materials_web';
 
 const BASE_PERSONA = `You are Teachable, the student's personal AI tutor for "{subject_name}".
@@ -60,7 +60,7 @@ const MODE_INSTRUCTIONS: Record<ChatMode, string> = {
 - For actual subject questions, ground your answer in the material, use
   examples/analogies/step-by-step reasoning as needed, and ask follow-up
   questions or check understanding rather than just lecturing at the student.
-- If the student references a specific quiz/exam question (they may paste
+- If the student references a specific quiz question (they may paste
   one in, e.g. "explain this question: ..."), treat it as a real request for
   a deeper explanation of that exact question — walk through the reasoning
   fully, don't just restate the original answer/explanation.`,
@@ -86,10 +86,6 @@ const MODE_INSTRUCTIONS: Record<ChatMode, string> = {
   (multiple choice or short answer) strictly from the context.
 - After the student submits answers, score them and show explanations with
   citations for each question.`,
-  exam: `MODE: Exam.
-- Produce a structured, numbered question set from the context.
-- Do NOT give hints or reveal answers during the exam.
-- Only grade and explain after the student submits all answers.`,
 };
 
 // ── Insufficient-evidence marker ──────────────────────────────────────────
@@ -202,6 +198,7 @@ export function buildSystemPrompt(
   possibleConflict: boolean,
   external?: { web?: WebResult[]; youtube?: YoutubeResult[]; generalKnowledgeOnly?: boolean },
   weakTopics: { topic: string; strength: number }[] = [],
+  documentOverview = false,
 ): string {
   const persona = BASE_PERSONA.replace(/{subject_name}/g, subjectName);
   let modeBlock = MODE_INSTRUCTIONS[mode];
@@ -228,21 +225,34 @@ export function buildSystemPrompt(
     : '';
   const externalBlock = buildExternalBlock(external?.web, external?.youtube, external?.generalKnowledgeOnly);
   const personalization = personalizationBlock(weakTopics);
+  const overviewBlock = documentOverview
+    ? `\n\nDOCUMENT OVERVIEW REQUEST: The student asks for the main topic or overall coverage of their uploaded material. Synthesize across all representative document excerpts provided below rather than relying on one retrieved passage. State the central topic and the main themes the excerpts support, and cite the relevant filename and page using the required format. Do not use outside knowledge to fill gaps. If the excerpts do not provide enough evidence to identify a topic, say so plainly.`
+    : '';
 
-  return `${persona}\n\n${modeBlock}\n\n${kmBlock}\n${STRICT_RULES}\n${evidenceBlock}${conflictNote}${personalization}\n\n═══ CONTEXT FROM STUDENT'S DOCUMENTS ═══\n${contextBlock}\n═══ END CONTEXT ═══${externalBlock}`;
+  return `${persona}\n\n${modeBlock}\n\n${kmBlock}\n${STRICT_RULES}\n${evidenceBlock}${overviewBlock}${conflictNote}${personalization}\n\n═══ CONTEXT FROM STUDENT'S DOCUMENTS ═══\n${contextBlock}\n═══ END CONTEXT ═══${externalBlock}`;
 }
 
 // ── Deterministic "ask permission" follow-up parsing ──────────────────────
 export const EXTERNAL_OFFER_PREFIX = "I couldn't find this information in your uploaded study materials";
+export const GENERAL_KNOWLEDGE_OFFER_PREFIX = "I couldn't find useful web sources for this question";
+export const WEB_SEARCH_RETRY_PREFIX = "I couldn't complete the web search just now";
 
 export function buildExternalOfferMessage(subjectName: string): string {
   return `${EXTERNAL_OFFER_PREFIX} for **${subjectName}**.\n\nWant me to:\n1. **Search the web** for this, or\n2. **Answer from general knowledge** instead (no search)?\n\nJust let me know which.`;
 }
 
+export function buildGeneralKnowledgeOfferMessage(): string {
+  return `${GENERAL_KNOWLEDGE_OFFER_PREFIX}. I haven't answered from general knowledge yet. Would you like me to do that? Reply **yes** or **general knowledge**.`;
+}
+
+export function buildWebSearchRetryMessage(): string {
+  return `${WEB_SEARCH_RETRY_PREFIX}. I haven't answered from general knowledge. Say **try again** to retry the search, or ask for **general knowledge**.`;
+}
+
 export function isAffirmativeReply(text: string): boolean {
   const t = text.trim().toLowerCase();
   return /^(yes|yeah|yep|sure|ok(ay)?|please|go ahead|do it|1|2|web|search|general|use (the )?web|use general knowledge)\b/.test(t)
-    || /\b(search the web|general knowledge)\b/.test(t);
+    || /\b(search the web|general knowledge|try again|retry)\b/.test(t);
 }
 
 export function parseExternalChoice(text: string): 'web' | 'general_knowledge' {
@@ -288,7 +298,10 @@ export async function generateAnswer(params: {
   }
 
   const possibleConflict = (await import('./retrieve')).flagPossibleConflict(chunks);
-  const system = buildSystemPrompt(subjectName, mode, knowledgeMode, chunks, possibleConflict, external, weakTopics);
+  const system = buildSystemPrompt(
+    subjectName, mode, knowledgeMode, chunks, possibleConflict, external, weakTopics,
+    isDocumentOverviewQuestion(question),
+  );
 
   const messages = [
     { role: 'system' as const, content: system },

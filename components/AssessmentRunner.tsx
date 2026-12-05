@@ -11,21 +11,21 @@ interface Question {
   options?: string[]; correct_answer: string; explanation: string; topic: string;
   citation: { filename: string; page: number | null; section?: string | null };
 }
-interface Assessment { id: string; title: string; mode: 'quiz' | 'exam'; questions: Question[]; time_limit_seconds: number | null; created_at?: string }
+interface Assessment { id: string; title: string; mode: string; questions: Question[]; time_limit_seconds: number | null; created_at?: string }
 interface Result { question_id: string; correct: boolean; feedback: string; prompt: string; correct_answer: string; given_answer: string; citation: any }
 
 const QUESTION_COUNT_OPTIONS = [5, 8, 10, 15, 20];
 
 export default function AssessmentRunner({
-  chatId, subjectId, mode, onAskTutor,
-}: { chatId: string; subjectId: string; mode: 'quiz' | 'exam'; onAskTutor: (prompt: string) => void }) {
+  chatId, subjectId, onAskTutor,
+}: { chatId: string; subjectId: string; onAskTutor: (prompt: string) => void }) {
   const supabase = createClient();
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [topic, setTopic] = useState('');
   const [questionCount, setQuestionCount] = useState(8);
-  const [timed, setTimed] = useState(mode === 'exam');
+  const [timed, setTimed] = useState(false);
   const [timerMinutes, setTimerMinutes] = useState(12); // default ≈ 1.5 min/question at 8 questions
   const [error, setError] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -90,11 +90,11 @@ export default function AssessmentRunner({
         setLoading(false);
         setError(err instanceof Error && err.message.startsWith('This assessment')
           ? err.message
-          : `Couldn't load this ${mode} — check your connection and try again.`);
+          : "Couldn't load this quiz — check your connection and try again.");
       }
     })();
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [chatId, mode]);
+  }, [chatId]);
 
   useEffect(() => {
     if (!assessment || results || secondsLeft === null) return;
@@ -116,10 +116,10 @@ export default function AssessmentRunner({
       const res = await fetch('/api/generate/assessment', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          chat_id: chatId, subject_id: subjectId, mode, topic,
+          chat_id: chatId, subject_id: subjectId, mode: 'quiz', topic,
           question_count: questionCount,
           timed,
-          time_limit_minutes: (mode === 'exam' || timed) ? timerMinutes : null,
+          time_limit_minutes: timed ? timerMinutes : null,
         }),
       });
       const data = await res.json();
@@ -166,7 +166,7 @@ export default function AssessmentRunner({
 
   function askTutorAbout(r: Result) {
     onAskTutor(
-      `Can you walk me through this ${mode} question in more depth?\n\n"${r.prompt}"\n\nThe correct answer was "${r.correct_answer}", and I answered "${r.given_answer || '(left it blank)'}". Can you explain the reasoning?`
+          `Can you walk me through this quiz question in more depth?\n\n"${r.prompt}"\n\nThe correct answer was "${r.correct_answer}", and I answered "${r.given_answer || '(left it blank)'}". Can you explain the reasoning?`
     );
   }
 
@@ -180,15 +180,15 @@ export default function AssessmentRunner({
   if (!assessment) {
     return (
       <GenerationScreen
-        icon={mode === 'exam' ? 'fa-user-graduate' : 'fa-clipboard-question'}
-        title={`Generate a ${mode}`}
-        description={mode === 'exam' ? 'Timed, no hints or answers shown until you submit.' : 'Optional timer. Explanations shown after you submit.'}
+        icon="fa-clipboard-question"
+        title="Generate a quiz"
+        description="Set a question count and optionally add a timer. Explanations appear after you submit."
         topic={topic}
         onTopicChange={setTopic}
         error={error}
         generating={generating}
         onGenerate={generate}
-        buttonLabel={`Generate ${mode === 'exam' ? 'Exam' : 'Quiz'}`}
+        buttonLabel="Generate Quiz"
         extraFields={
           <>
             <div className="w-full max-w-xs">
@@ -210,14 +210,12 @@ export default function AssessmentRunner({
               </div>
             </div>
 
-            {mode === 'quiz' && (
-              <label className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} className="t-checkbox" />
-                Add a timer
-              </label>
-            )}
+            <label className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} className="t-checkbox" />
+              Add a timer
+            </label>
 
-            {(mode === 'exam' || timed) && (
+            {timed && (
               <div className="w-full max-w-xs">
                 <label className="block text-[0.62rem] font-black uppercase tracking-wider mb-1.5 text-left" style={{ color: 'var(--text-secondary)' }}>
                   Timer (minutes)
@@ -272,7 +270,7 @@ export default function AssessmentRunner({
             ))}
           </div>
           <button onClick={startNewAssessment} disabled={generating} className="w-full mt-6 py-3 rounded-xl font-bold text-sm btn-primary transition disabled:opacity-50">
-            {generating ? `Generating ${mode}…` : `Generate a new ${mode}`}
+            {generating ? 'Generating quiz…' : 'Generate a new quiz'}
           </button>
         </div>
       </div>

@@ -11,8 +11,8 @@ export async function POST(request: Request) {
   if (!user) return apiAuthFailure(authError);
 
   const { chat_id, subject_id, mode, topic, question_count = 8, timed, time_limit_minutes } = await request.json();
-  if (mode !== 'quiz' && mode !== 'exam') {
-    return NextResponse.json({ detail: 'mode must be quiz or exam.' }, { status: 400 });
+  if (mode !== 'quiz') {
+    return NextResponse.json({ detail: 'mode must be quiz.' }, { status: 400 });
   }
 
   // Guard rails on user-supplied numbers — keep generation cost/time sane
@@ -30,11 +30,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ detail: 'No ready study materials found. Upload a supported file first.' }, { status: 422 });
     }
 
-    // Pull prior questions from EVERY quiz/exam on this subject (not just
-    // this chat, and not just this mode) — a Quiz and an Exam on the same
-    // subject were previously drawing from identical broad-sampled chunks
-    // and generating near-identical questions, so dedup needs to be
-    // cross-mode to actually fix that.
+    // Include questions from historical exam records too, so the unified
+    // quiz continues avoiding repeats after the two modes were combined.
     const { data: priorAssessments } = await supabase
       .from('assessments').select('questions').eq('subject_id', subject_id).eq('user_id', user.id)
       .order('created_at', { ascending: false }).limit(6);
@@ -42,21 +39,18 @@ export async function POST(request: Request) {
       .flatMap((a) => (a.questions as any[]).map((q) => q.prompt))
       .slice(0, 60);
 
-    const questions = await generateAssessment(subject.name, mode, chunks, questionCount, avoidPrompts);
+    const questions = await generateAssessment(subject.name, chunks, questionCount, avoidPrompts);
     if (!questions.length) throw new Error('The AI did not return any questions. Try again.');
 
-    // Exams always have a timer (PRD §6.6); quizzes only if the student
-    // opted in. An explicit minutes value always wins over the fallback
-    // formula (question count × 90s ≈ 1.5 min/question).
     const timeLimitSeconds = timeLimitMinutes != null
       ? timeLimitMinutes * 60
-      : (mode === 'exam' || timed ? questions.length * 90 : null);
+      : (timed ? questions.length * 90 : null);
 
     const { data: assessment, error } = await supabase
       .from('assessments')
       .insert({
         chat_id, subject_id, user_id: user.id, mode,
-        title: topic?.trim() ? `${mode === 'exam' ? 'Exam' : 'Quiz'}: ${topic}` : (mode === 'exam' ? 'Exam' : 'Quiz'),
+        title: topic?.trim() ? `Quiz: ${topic}` : 'Quiz',
         questions, time_limit_seconds: timeLimitSeconds,
       })
       .select().single();

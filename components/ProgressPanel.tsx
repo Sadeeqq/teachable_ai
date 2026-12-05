@@ -14,7 +14,7 @@ function strengthColor(strength: number) {
 }
 
 const MODE_ICON: Record<string, string> = {
-  quiz: 'fa-clipboard-question', exam: 'fa-user-graduate', practice: 'fa-comments',
+  quiz: 'fa-clipboard-question', exam: 'fa-clipboard-question', practice: 'fa-comments',
 };
 
 export default function ProgressPanel({
@@ -86,7 +86,7 @@ export default function ProgressPanel({
             <i className="fa-solid fa-chart-line text-2xl mb-3" style={{ color: 'var(--text-muted)' }} />
             <p className="text-sm font-bold" style={{ color: 'var(--text-secondary)' }}>No progress yet</p>
             <p className="text-xs mt-1 max-w-xs mx-auto" style={{ color: 'var(--text-muted)' }}>
-              Take a quiz, exam, or practice session and this fills in automatically.
+              Take a quiz or practice session and this fills in automatically.
             </p>
           </div>
         ) : (
@@ -136,7 +136,7 @@ export default function ProgressPanel({
                     <div key={s.id} className="file-pill justify-between">
                       <div className="flex items-center gap-2 min-w-0">
                         <i className={`fa-solid ${MODE_ICON[s.mode] || 'fa-circle'} shrink-0`} style={{ color: 'var(--peak-active-border)' }} />
-                        <span className="text-xs font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>{s.mode}</span>
+                        <span className="text-xs font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>{s.mode === 'exam' ? 'quiz' : s.mode}</span>
                         {s.completed_at && <time dateTime={s.completed_at} title={new Date(s.completed_at).toLocaleString()} className="text-[0.6rem]" style={{ color: 'var(--text-muted)' }}>{formatTimestamp(s.completed_at)}</time>}
                       </div>
                       {s.total != null && (

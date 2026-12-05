@@ -44,7 +44,7 @@ This workspace does not currently contain a usable Git repository (`.git` is emp
 
 ## 4. First deployment checks
 
-- Open the production URL and confirm sign-in/sign-out, subject creation, chat, flashcards, quiz/exam, progress, and delete.
+- Open the production URL and confirm sign-in/sign-out, subject creation, chat, flashcards, quiz (with and without its timer), progress, and delete.
 - Upload one small sample of each supported format. Uploads now go directly from the browser to the private Supabase Storage bucket, then the Vercel API extracts and indexes the file. This avoids Vercel's 4.5 MB function request-body limit while retaining the app's 20 MB application limit.
 - The Vercel upload API allows up to 300 seconds for OCR, model initialization, and indexing. Watch the first invocation in Vercel Functions logs: the local embedding model is downloaded on first cold start, and image OCR also retrieves English language data. If builds fail on function package size or uploads time out, move embedding/OCR to a dedicated worker or external service rather than raising the browser request size.
 - Verify Supabase Auth email links and Google OAuth redirects use the production domain.
