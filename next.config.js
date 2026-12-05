@@ -13,7 +13,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
   "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
   "img-src 'self' data: blob: https://*.supabase.co",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.groq.com https://api.openai.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.groq.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
