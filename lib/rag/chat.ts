@@ -191,7 +191,7 @@ function buildExternalBlock(web?: WebResult[], youtube?: YoutubeResult[], genera
     ? youtube.map((v, i) => `[Video ${i + 1}: ${v.title}](${v.url})`).join('\n')
     : '';
 
-  return `\n\n═══ EXTERNAL SOURCES (granted this turn, student approved external search) ═══\nWEB RESULTS:\n${webBlock}${ytBlock ? `\n\nRELEVANT VIDEOS:\n${ytBlock}` : ''}\n\nCite these clearly as external and never present them as if they came from the student's own materials.\n═══ END EXTERNAL SOURCES ═══`;
+  return `\n\n═══ EXTERNAL SOURCES (granted this turn, student approved external search) ═══\nWEB RESULTS:\n${webBlock}${ytBlock ? `\n\nRELEVANT VIDEOS:\n${ytBlock}` : ''}\n\nFor every factual claim you take from WEB RESULTS, add a simple citation in the answer using this format: From web: “result title”. If you use a video, label it From YouTube. Never present external information as if it came from the student's own materials.\n═══ END EXTERNAL SOURCES ═══`;
 }
 
 export function buildSystemPrompt(

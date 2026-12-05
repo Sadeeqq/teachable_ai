@@ -7,6 +7,7 @@ import { signIn, signUp, signInWithGoogle } from './actions';
 export default function AuthPage() {
   const [tab, setTab] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [showPw, setShowPw] = useState<Record<string, boolean>>({});
   const [pending, startTransition] = useTransition();
 
@@ -16,6 +17,7 @@ export default function AuthPage() {
 
   function handleLogin(formData: FormData) {
     setError('');
+    setSuccess('');
     startTransition(async () => {
       const res = await signIn(formData);
       if (res?.error) setError(res.error);
@@ -24,14 +26,17 @@ export default function AuthPage() {
 
   function handleSignup(formData: FormData) {
     setError('');
+    setSuccess('');
     startTransition(async () => {
       const res = await signUp(formData);
       if (res?.error) setError(res.error);
+      if (res?.success) setSuccess(res.success);
     });
   }
 
   function handleGoogle() {
     setError('');
+    setSuccess('');
     startTransition(async () => {
       const res = await signInWithGoogle();
       if (res?.error) setError(res.error);
@@ -61,11 +66,11 @@ export default function AuthPage() {
         <div className="rounded-3xl border shadow-2xl overflow-hidden" style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-glass)' }}>
           {/* Tabs */}
           <div className="flex border-b" style={{ borderColor: 'var(--border-glass)' }}>
-            <button onClick={() => { setTab('login'); setError(''); }}
+            <button onClick={() => { setTab('login'); setError(''); setSuccess(''); }}
               className={`flex-1 py-4 text-sm transition-all duration-200 focus:outline-none ${tab === 'login' ? 'tab-active' : 'tab-inactive'}`}>
               Sign In
             </button>
-            <button onClick={() => { setTab('signup'); setError(''); }}
+            <button onClick={() => { setTab('signup'); setError(''); setSuccess(''); }}
               className={`flex-1 py-4 text-sm transition-all duration-200 focus:outline-none ${tab === 'signup' ? 'tab-active' : 'tab-inactive'}`}>
               Create Account
             </button>
@@ -73,6 +78,11 @@ export default function AuthPage() {
 
           {error && (
             <div className="mx-6 mt-5 px-4 py-3 rounded-xl text-sm font-semibold t-error">{error}</div>
+          )}
+          {success && (
+            <div role="status" aria-live="polite" className="mx-6 mt-5 px-4 py-3 rounded-xl text-sm font-semibold t-success">
+              <i className="fa-solid fa-envelope-circle-check mr-2" />{success}
+            </div>
           )}
 
           {tab === 'login' ? (
@@ -99,7 +109,7 @@ export default function AuthPage() {
               </button>
               <p className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
                 No account yet?{' '}
-                <button type="button" onClick={() => setTab('signup')} className="font-bold ml-1 underline" style={{ color: 'var(--peak-active-border)' }}>
+                <button type="button" onClick={() => { setTab('signup'); setSuccess(''); setError(''); }} className="font-bold ml-1 underline" style={{ color: 'var(--peak-active-border)' }}>
                   Create one free
                 </button>
               </p>
@@ -144,7 +154,7 @@ export default function AuthPage() {
               </button>
               <p className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
                 Already have an account?{' '}
-                <button type="button" onClick={() => setTab('login')} className="font-bold ml-1 underline" style={{ color: 'var(--peak-active-border)' }}>
+                <button type="button" onClick={() => { setTab('login'); setSuccess(''); setError(''); }} className="font-bold ml-1 underline" style={{ color: 'var(--peak-active-border)' }}>
                   Sign in
                 </button>
               </p>

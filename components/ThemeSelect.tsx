@@ -28,6 +28,7 @@ export default function ThemeSelect() {
   return (
     <select
       id="themeSelect"
+      className="theme-select"
       aria-label="Select theme"
       value={theme}
       onChange={(e) => apply(e.target.value)}

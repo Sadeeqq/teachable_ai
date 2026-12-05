@@ -305,6 +305,11 @@ header h1 { color: var(--text-primary) !important; }
     border-color: var(--error-border) !important;
     color: var(--error-text) !important;
 }
+.t-success {
+    background: var(--success-bg) !important;
+    border: 1px solid var(--success-border) !important;
+    color: var(--success-text) !important;
+}
 
 /* ── Chat bubbles ── */
 .bubble-user {
@@ -539,18 +544,18 @@ header h1 { color: var(--text-primary) !important; }
    dashboard.html inline <style> block, to preserve visual identity.
    ============================================================ */
 html, body { height: 100%; }
-#appShell { display: flex; flex-direction: column; height: 100vh; }
-#mainRow  { display: flex; flex: 1; overflow: hidden; }
+#appShell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; }
+#mainRow  { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 
 #subjectSidebar {
-    width: 300px; min-width: 300px;
+    width: 300px; min-width: 300px; flex-shrink: 0;
     display: flex; flex-direction: column;
     height: 100%; overflow: hidden;
     border-right: 1px solid var(--border-glass);
 }
-#subjectList { flex: 1; overflow-y: auto; }
+#subjectList { flex: 1; min-height: 0; overflow-y: auto; }
 
-#chatColumn { flex: 1; display: flex; flex-direction: column; overflow: hidden; height: 100%; }
+#chatColumn { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; height: 100%; }
 #chatMessages {
     flex: 1; overflow-y: auto; padding: 1.5rem;
     display: flex; flex-direction: column; gap: 1.25rem;
@@ -602,6 +607,13 @@ html, body { height: 100%; }
 .file-pill .indexing-badge { font-size: 0.58rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 9999px; background: rgba(234,179,8,0.15); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4); }
 #emptyState { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; gap: 1rem; }
 #emptyState.hidden { display: none !important; }
+.empty-subject-card {
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    gap: 0.9rem; padding: 2rem 1.25rem;
+}
+.upload-files-button { min-height: 42px; padding: 0.65rem 0.85rem; color: var(--text-secondary) !important; }
+.upload-files-button:hover { color: var(--peak-active-text) !important; }
 
 
 .mode-pill {
@@ -633,14 +645,53 @@ html, body { height: 100%; }
     .header-action-btn { padding: 0.55rem 0.85rem !important; }
 }
 
+@media (min-width: 768px) and (max-width: 1023px) {
+    #subjectSidebar { width: 250px; min-width: 250px; }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+    #subjectHeaderActions { flex-basis: 100%; }
+}
+
 @media (max-width: 767px) {
     #subjectSidebar {
         position: fixed; left: 0; top: 0; bottom: 0; z-index: 60;
         transform: translateX(-100%); transition: transform 0.3s ease;
-        width: 85vw; min-width: unset;
+        width: min(85vw, 340px); min-width: unset;
+        background: var(--bg-page) !important;
+        backdrop-filter: none !important;
     }
     #subjectSidebar.open { transform: translateX(0); }
     #sidebarOverlay { display: none; position: fixed; inset: 0; z-index: 55; background: rgba(0,0,0,0.4); }
     #sidebarOverlay.open { display: block; }
     #menuBtn { display: flex !important; }
+}
+
+@media (max-width: 767px) {
+    #appHeader { gap: 0.5rem; padding: 0.65rem 0.75rem; }
+    #appHeader > div:first-child { min-width: 0; gap: 0.4rem; }
+    #appHeader > div:last-child { min-width: 0; gap: 0.35rem; }
+    #appHeader .app-brand-subtitle { display: none; }
+    #appHeader .theme-select { max-width: 7rem; }
+    #appHeader #themeSelect { width: 7rem; }
+    #mainRow { min-height: 0; }
+    #chatColumn { width: 100%; }
+    #subjectHeader { padding: 0.65rem 0.75rem; }
+    #subjectHeaderActions { width: 100%; }
+    #chatMessages { padding: 0.85rem 0.7rem; gap: 0.85rem; }
+    .bubble { max-width: min(88%, calc(100vw - 4rem)); padding: 0.75rem 0.85rem; font-size: 0.875rem; }
+    #inputBar { padding: 0.65rem 0.7rem calc(0.65rem + env(safe-area-inset-bottom)); }
+    #msgInput { min-width: 0; font-size: 16px; padding: 0.7rem 0.75rem; }
+    #sendBtn, #uploadFilesButton { width: 44px; height: 44px; }
+    #uploadFilesButton { padding: 0; }
+    #uploadFilesButton .upload-label { display: none; }
+    #emptyState { padding: 1.25rem; }
+    #emptyState h2 { font-size: 1.4rem; }
+}
+
+@media (max-width: 380px) {
+    #appHeader .account-name { display: none; }
+    #appHeader .theme-select { max-width: 5.5rem; }
+    #appHeader #themeSelect { width: 5.5rem; }
+    #subjectHeader > div:first-child { gap: 0.5rem; }
 }

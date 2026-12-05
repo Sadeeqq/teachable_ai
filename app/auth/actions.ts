@@ -31,12 +31,19 @@ export async function signUp(formData: FormData) {
   if (password !== confirm) return { error: 'Passwords do not match.' };
 
   const supabase = createClient();
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: { data: { display_name: name } },
   });
   if (error) return { error: friendlyError(error.message) };
+
+  // When email confirmation is enabled, Supabase creates the user without
+  // opening a session. Keep the user on the auth screen and tell them to
+  // check their inbox instead of redirecting them into a protected page.
+  if (!data.session) {
+    return { success: `A verification email has been sent to ${email}. Check your inbox and spam folder, then follow the link to finish creating your account.` };
+  }
 
   revalidatePath('/', 'layout');
   redirect('/dashboard');

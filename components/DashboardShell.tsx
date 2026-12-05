@@ -24,8 +24,8 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'exam', label: 'Exam' },
 ];
 
-interface Subject { id: string; name: string; knowledge_mode?: string | null; documents?: ManagedDocument[]; chats?: Chat[]; }
-interface Chat { id: string; title: string; mode: Mode; subject_id: string; }
+interface Subject { id: string; name: string; created_at?: string; knowledge_mode?: string | null; documents?: ManagedDocument[]; chats?: Chat[]; }
+interface Chat { id: string; title: string; mode: Mode; subject_id: string; created_at?: string; last_active_at?: string | null; }
 interface Message { id?: string; role: 'user' | 'assistant'; content: string; created_at?: string; sources?: SourceRef[]; }
 interface SourceRef { kind?: 'document' | 'web' | 'youtube'; document_id?: string | null; filename?: string; page?: number | null; section?: string | null; title?: string; url?: string; channel?: string; timestamp_s?: number | null; }
 
@@ -51,6 +51,7 @@ export default function DashboardShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [, startTransition] = useTransition();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const initialSubjectOpened = useRef(false);
 
   const readyDocs = (s: Subject) => (s.documents ?? []).filter((d) => d.status === 'ready');
   const hasDocs = activeSubject ? readyDocs(activeSubject).length > 0 : false;
@@ -79,7 +80,7 @@ export default function DashboardShell({
 
       const { data: citations, error: citationsError } = await supabase
         .from('citations')
-        .select('message_id, kind, filename, page, section, title, url, channel, timestamp_s')
+        .select('message_id, kind, document_id, filename, page, section, title, url, channel, timestamp_s')
         .in('message_id', messageIds);
       if (citationsError) {
         setMessages(loadedMessages);
@@ -103,13 +104,20 @@ export default function DashboardShell({
     }
   }
 
+  function markChatOpened(chatId: string) {
+    void supabase.from('chats').update({ last_active_at: new Date().toISOString() }).eq('id', chatId);
+  }
+
   async function selectSubject(subj: Subject) {
     // Optimistic subjects do not have a database id/chat until creation ends.
     if (subj.id.startsWith('temp-')) return;
     setActiveSubject(subj);
     setSidebarOpen(false); // close the mobile drawer once a subject is picked
     const chats = subj.chats ?? [];
-    let chat = chats.find((c) => c.mode === 'tutor') ?? chats[0] ?? null;
+    const recentChat = chats
+      .filter((chat) => chat.last_active_at)
+      .sort((a, b) => Date.parse(b.last_active_at!) - Date.parse(a.last_active_at!))[0];
+    let chat = recentChat ?? chats.find((c) => c.mode === 'tutor') ?? chats[0] ?? null;
     if (!chat) {
       const result = await createChat(subj.id, 'tutor', 'General Chat');
       if (!result.chat) {
@@ -124,14 +132,38 @@ export default function DashboardShell({
       setSubjects((prev) => prev.map((item) => item.id === subj.id ? updated : item));
     }
     setActiveChat(chat);
+    markChatOpened(chat.id);
     await loadMessages(chat.id);
   }
+
+  useEffect(() => {
+    if (!initialSubjects.length || initialSubjectOpened.current) return;
+    initialSubjectOpened.current = true;
+
+    const recent = initialSubjects.flatMap((subject) => (subject.chats ?? []).map((chat) => ({ subject, chat })))
+      .filter(({ chat }) => !!chat.last_active_at)
+      .sort((a, b) => Date.parse(b.chat.last_active_at!) - Date.parse(a.chat.last_active_at!))[0];
+
+    if (recent) {
+      setActiveSubject(recent.subject);
+      setActiveChat(recent.chat);
+      markChatOpened(recent.chat.id);
+      void loadMessages(recent.chat.id);
+      return;
+    }
+
+    const latestSubject = [...initialSubjects].sort((a, b) =>
+      Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? ''),
+    )[0];
+    if (latestSubject) void selectSubject(latestSubject);
+  }, [initialSubjects]);
 
   async function switchMode(mode: Mode) {
     if (!activeSubject) return;
     const existing = activeSubject.chats?.find((c) => c.mode === mode);
     if (existing) {
       setActiveChat(existing);
+      markChatOpened(existing.id);
       await loadMessages(existing.id);
       return;
     }
@@ -141,6 +173,7 @@ export default function DashboardShell({
       setActiveSubject(updated);
       setSubjects((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       setActiveChat(res.chat);
+      markChatOpened(res.chat.id);
       setMessages([]);
     } else {
       setToast(`Couldn't open ${mode}: ${res.error ?? 'chat could not be created.'}`);
@@ -244,6 +277,11 @@ export default function DashboardShell({
       if (res.subject && res.chat) {
         const created = { ...res.subject, documents: [], chats: [res.chat] };
         setSubjects((prev) => prev.map((s) => (s.id === tempId ? created : s)));
+        setActiveSubject(created);
+        setActiveChat(res.chat);
+        setMessages([]);
+        setSidebarOpen(false);
+        markChatOpened(res.chat.id);
       }
     });
   }
@@ -288,7 +326,7 @@ export default function DashboardShell({
   return (
     <div id="appShell">
       {/* NAVBAR */}
-      <header className="flex items-center justify-between px-5 py-3.5 border-b shrink-0"
+      <header id="appHeader" className="flex items-center justify-between px-5 py-3.5 border-b shrink-0"
         style={{ background: 'var(--bg-header)', borderColor: 'var(--border-glass)', backdropFilter: 'blur(20px)' }}>
         <div className="flex items-center gap-2.5">
           <button id="menuBtn" onClick={() => setSidebarOpen(true)}
@@ -300,7 +338,7 @@ export default function DashboardShell({
           </div>
           <div>
             <h1 className="text-lg font-extrabold tracking-tight leading-none" style={{ color: 'var(--text-primary)' }}>Teachable</h1>
-            <p className="text-[0.55rem] font-bold uppercase tracking-widest leading-none mt-0.5" style={{ color: 'var(--text-secondary)' }}>AI Study Tutor</p>
+            <p className="app-brand-subtitle text-[0.55rem] font-bold uppercase tracking-widest leading-none mt-0.5" style={{ color: 'var(--text-secondary)' }}>AI Study Tutor</p>
           </div>
         </div>
         <div className="flex items-center gap-2.5">
@@ -309,7 +347,7 @@ export default function DashboardShell({
             <div className="w-6 h-6 rounded-full flex items-center justify-center text-[0.6rem] font-black text-white" style={{ background: 'var(--peak-active-border)' }}>
               {(user.displayName || user.email)[0]?.toUpperCase()}
             </div>
-            <span className="text-xs font-bold hidden sm:block" style={{ color: 'var(--text-primary)' }}>{user.displayName || user.email.split('@')[0]}</span>
+            <span className="account-name text-xs font-bold hidden sm:block" style={{ color: 'var(--text-primary)' }}>{user.displayName || user.email.split('@')[0]}</span>
           </div>
           <form action={signOut}>
             <button className="w-9 h-9 rounded-full flex items-center justify-center border transition hover:scale-105"
@@ -377,13 +415,26 @@ export default function DashboardShell({
               </div>
             ))}
           </div>
+          <div id="sidebarFooter" className="shrink-0 border-t p-3" style={{ borderColor: 'var(--border-glass)' }}>
+            <button onClick={() => {
+              if (!activeSubject) return;
+              setSettingsOpen(true);
+              setSidebarOpen(false);
+            }} disabled={!activeSubject}
+              className="w-full flex items-center gap-2.5 px-3 py-3 rounded-xl text-sm font-bold btn-ghost disabled:opacity-40 disabled:cursor-not-allowed"
+              title={activeSubject ? `Settings for ${activeSubject.name}` : 'Select a subject to open its settings'}>
+              <i className="fa-solid fa-gear w-5 text-center" />
+              <span>Settings</span>
+              {activeSubject && <span className="ml-auto text-[0.65rem] font-medium opacity-60 truncate">{activeSubject.name}</span>}
+            </button>
+          </div>
         </aside>
 
         {/* CHAT COLUMN */}
         <div id="chatColumn">
           {activeSubject ? (
             <>
-              <div className="px-5 py-3.5 border-b flex items-center justify-between shrink-0 flex-wrap gap-2"
+              <div id="subjectHeader" className="px-5 py-3.5 border-b flex items-center justify-between shrink-0 flex-wrap gap-2"
                 style={{ background: 'var(--bg-header)', borderColor: 'var(--border-glass)', backdropFilter: 'blur(20px)' }}>
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-black text-sm" style={{ background: 'var(--btn-primary-bg)' }}>
@@ -403,13 +454,12 @@ export default function DashboardShell({
                   <button onClick={() => setProgressOpen(true)} className="header-action-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.7rem] font-bold btn-ghost transition">
                     <i className="fa-solid fa-chart-line text-[0.65rem]" /> Progress
                   </button>
-                  <button onClick={() => setSettingsOpen(true)} className="header-action-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.7rem] font-bold btn-ghost transition" title="Subject settings">
-                    <i className="fa-solid fa-gear text-[0.65rem]" />
-                  </button>
-                  <button onClick={() => setFileManagerOpen(true)} className="header-action-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.7rem] font-bold btn-ghost transition">
-                    <i className="fa-solid fa-paperclip text-[0.65rem]" /> Files
-                    {!!activeSubject.documents?.length && <span className="opacity-60">({activeSubject.documents.length})</span>}
-                  </button>
+                  {(!activeChat || ['flashcards', 'quiz', 'exam'].includes(activeChat.mode)) && (
+                    <button onClick={() => setFileManagerOpen(true)} className="header-action-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.7rem] font-bold btn-ghost transition">
+                      <i className="fa-solid fa-paperclip text-[0.65rem]" /> Files
+                      {!!activeSubject.documents?.length && <span className="opacity-60">({activeSubject.documents.length})</span>}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -420,13 +470,25 @@ export default function DashboardShell({
               ) : (
               <>
               <div id="chatMessages" ref={scrollRef} className="custom-scrollbar">
-                {!messages.length && (
+                {!messages.length && !hasDocs && (
+                  <div className="empty-subject-card fade-in">
+                    <div className="w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg" style={{ background: 'var(--btn-primary-bg)' }}>
+                      <i className="fa-solid fa-book-open text-white text-2xl" />
+                    </div>
+                    <h2 className="text-xl font-extrabold" style={{ color: 'var(--text-primary)' }}>Add study materials</h2>
+                    <p className="text-sm max-w-md" style={{ color: 'var(--text-secondary)' }}>
+                      Upload notes, PDFs, images, or other supported files to start studying with your tutor.
+                    </p>
+                    <button onClick={() => setFileManagerOpen(true)} className="px-6 py-3 rounded-full text-sm font-bold btn-primary transition">
+                      <i className="fa-solid fa-paperclip mr-2" />Add files
+                    </button>
+                  </div>
+                )}
+                {!messages.length && hasDocs && (
                   <div className="msg-row fade-in">
                     <div className="avatar avatar-ai"><i className="fa-solid fa-brain text-white text-[0.55rem]" /></div>
                     <div className="bubble bubble-ai rounded-2xl">
-                      {hasDocs
-                        ? `I'm ready to help you study **${activeSubject.name}**. Ask me anything.`
-                        : `Welcome to **${activeSubject.name}**! Upload study materials using the **Files** button, then ask me anything.`}
+                      {`I'm ready to help you study **${activeSubject.name}**. Ask me anything.`}
                     </div>
                   </div>
                 )}
@@ -445,7 +507,7 @@ export default function DashboardShell({
                             if (s.kind === 'web') {
                               return (
                                 <a key={j} href={s.url} target="_blank" rel="noopener noreferrer" className="source-card" style={{ textDecoration: 'none' }}>
-                                  <i className="fa-solid fa-globe mr-1" />{s.title}
+                                  <i className="fa-solid fa-globe mr-1" />From web: {s.title}
                                 </a>
                               );
                             }
@@ -455,7 +517,7 @@ export default function DashboardShell({
                                 : null;
                               return (
                                 <a key={j} href={s.url} target="_blank" rel="noopener noreferrer" className="source-card" style={{ textDecoration: 'none' }}>
-                                  <i className="fa-brands fa-youtube mr-1" style={{ color: '#ff0000' }} />{s.title}{time && <span className="ml-1 opacity-70">at {time}</span>}
+                                  <i className="fa-brands fa-youtube mr-1" style={{ color: '#ff0000' }} />From YouTube: {s.title}{time && <span className="ml-1 opacity-70">at {time}</span>}
                                 </a>
                               );
                             }
@@ -494,7 +556,13 @@ export default function DashboardShell({
                     <i className="fa-solid fa-triangle-exclamation" /> No study materials uploaded yet. Upload a supported file for AI-powered answers.
                   </div>
                 )}
-                <div className="flex items-end gap-2.5">
+                <div className="composer-row flex items-end gap-2.5">
+                  <button id="uploadFilesButton" onClick={() => setFileManagerOpen(true)} type="button"
+                    className="upload-files-button shrink-0 rounded-xl flex items-center justify-center gap-2 btn-ghost"
+                    aria-label="Upload study materials" title="Upload study materials">
+                    <i className="fa-solid fa-paperclip" />
+                    <span className="upload-label">Files</span>
+                  </button>
                   <textarea id="msgInput" rows={1} value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
@@ -519,8 +587,8 @@ export default function DashboardShell({
               <p className="text-sm max-w-sm" style={{ color: 'var(--text-secondary)' }}>
                 Select a subject from the sidebar or create a new one to start studying with your personal AI tutor.
               </p>
-              <button onClick={() => setModalOpen(true)} className="mt-2 px-6 py-3 rounded-full text-sm font-bold btn-primary transition">
-                <i className="fa-solid fa-plus mr-2" />Create Your First Subject
+              <button onClick={() => { setEditingSubjectId(null); setNewSubjectName(''); setModalError(''); setModalOpen(true); }} className="mt-2 px-6 py-3 rounded-full text-sm font-bold btn-primary transition">
+                <i className="fa-solid fa-plus mr-2" />{subjects.length ? 'Create a Subject' : 'Create Your First Subject'}
               </button>
             </div>
           )}
